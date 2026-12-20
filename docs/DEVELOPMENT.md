@@ -580,3 +580,7 @@ above), and `check_repo.py` enforces placeholder parity only for keys that are p
 languages) until iOS has a translation to copy; every other language keeps English, so do not add
 translations of your own there. The current gaps are listed in
 `docs/superpowers/L10N-untranslated.md`; refresh it with `gen` whenever wrapped text changes.
+
+## Scheduled reports
+
+Completed scheduled reports show a six-line preview. Use Show all or Show less on one report, or choose Open reports in full under Chat settings. Quote inserts the job name and report into the composer.

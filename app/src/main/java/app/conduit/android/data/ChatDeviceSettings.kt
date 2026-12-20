@@ -125,20 +125,19 @@ object ChatAttachmentLimitPolicy {
  * Whether a transcript row is a scheduled-job (cron) report, and which rows
  * the "Show scheduled-job reports in chat" setting shows. Display only:
  * the rows stay in the transcript the ViewModel and the offline cache hold,
- * so toggling the setting back on brings them back. Only the `cron_job`
- * kind [app.conduit.android.proto.Parse] stamps on a cron job's prompt is
- * affected; every other kind (and kindless rows) always shows.
+ * so toggling the setting back on brings them back. Both scheduled prompts and completed report notes follow this setting.
  */
 object ChatCronReports {
     /** The display kind of a scheduled job's prompt row (see `Parse`). */
     const val DISPLAY_KIND = "cron_job"
 
     /** Whether [message] is a scheduled-job report row. */
-    fun isCronReport(message: ChatMessage): Boolean = message.displayKind == DISPLAY_KIND
+    fun isCronReport(message: ChatMessage): Boolean =
+        message.displayKind == DISPLAY_KIND || scheduledReport(message.displayKind, message.text) != null
 
     /**
      * [messages] as the transcript shows them: unchanged when scheduled-job
-     * reports are shown (the default), without the `cron_job` rows when
+     * reports are shown (the default), without prompts and report notes when
      * they are not.
      */
     fun visibleMessages(messages: List<ChatMessage>, showCronReports: Boolean): List<ChatMessage> =
@@ -177,6 +176,7 @@ data class ChatDeviceSettingsValues(
     /** Scheduled-job (cron) reports are shown in the transcript; on by default. */
     val cronReports: Boolean = true,
     val haptics: Boolean = true,
+    val openReportsInFull: Boolean = false,
 ) {
     companion object {
         /**
@@ -194,6 +194,7 @@ data class ChatDeviceSettingsValues(
             stepSummary: String? = null,
             cronReports: Boolean = true,
             haptics: Boolean = true,
+            openReportsInFull: Boolean = false,
         ): ChatDeviceSettingsValues = ChatDeviceSettingsValues(
             textSize = ChatTextSize.fromStored(textSize),
             fontStyle = ChatFontStyle.fromStored(fontStyle),
@@ -205,6 +206,7 @@ data class ChatDeviceSettingsValues(
             stepSummary = ChatStepSummary.fromStored(stepSummary),
             cronReports = cronReports,
             haptics = haptics,
+            openReportsInFull = openReportsInFull,
         )
     }
 }
@@ -226,6 +228,7 @@ object ChatDeviceSettings {
     private const val KEY_ATTACHMENT_LIMIT = "conduit.chat.attachmentLimitMegabytes"
     private const val KEY_STEP_SUMMARY = "conduit.chat.stepSummary"
     private const val KEY_CRON_REPORTS = "conduit.chat.cronReports"
+    private const val KEY_OPEN_REPORTS = "conduit.chat.cronReportsOpenInFull"
     private const val KEY_HAPTICS = "conduit.chat.haptics"
 
     private val _values = MutableStateFlow(ChatDeviceSettingsValues())
@@ -255,6 +258,7 @@ object ChatDeviceSettings {
             ),
             stepSummary = prefs.getString(KEY_STEP_SUMMARY, null),
             cronReports = prefs.getBoolean(KEY_CRON_REPORTS, true),
+            openReportsInFull = prefs.getBoolean(KEY_OPEN_REPORTS, false),
             haptics = prefs.getBoolean(KEY_HAPTICS, true),
         )
     }
@@ -280,6 +284,7 @@ object ChatDeviceSettings {
             .putInt(KEY_ATTACHMENT_LIMIT, values.attachmentLimitMegabytes)
             .putString(KEY_STEP_SUMMARY, values.stepSummary.name)
             .putBoolean(KEY_CRON_REPORTS, values.cronReports)
+            .putBoolean(KEY_OPEN_REPORTS, values.openReportsInFull)
             .putBoolean(KEY_HAPTICS, values.haptics)
             .apply()
     }

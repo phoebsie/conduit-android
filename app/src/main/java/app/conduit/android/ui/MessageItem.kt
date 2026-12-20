@@ -112,6 +112,7 @@ import app.conduit.android.data.ChatDeviceSettings
 import app.conduit.android.data.ChatLongReplies
 import app.conduit.android.data.ChatStepSummary
 import app.conduit.android.data.MarkdownPlainText
+import app.conduit.android.data.scheduledReport
 import app.conduit.android.data.WorkstreamBrief
 import app.conduit.android.data.tr
 import app.conduit.android.data.trf
@@ -299,11 +300,41 @@ fun MessageItem(
         )
         Role.System -> {
             val noticeLevel = HermesNotice.levelFromDisplayKind(message.displayKind)
-            // Only the cron_job kind collapses (display only; the #135
-            // cronReports filter in ChatScreen still hides these rows
-            // entirely when the setting is off). Every other system row
-            // renders exactly as before.
-            if (noticeLevel != null) {
+            val report = remember(message.displayKind, message.text) {
+                scheduledReport(message.displayKind, message.text)
+            }
+            if (report != null) {
+                val settings by ChatDeviceSettings.values.collectAsStateWithLifecycle()
+                var expandedOverride by rememberSaveable(message.id) { mutableStateOf<Boolean?>(null) }
+                val expanded = expandedOverride ?: settings.openReportsInFull
+                Column(modifier = modifier.fillMaxWidth()) {
+                    Text(report.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val time = message.timestamp?.let { " · " + formatMessageTime(it) }.orEmpty()
+                    Text(tr("Scheduled job report") + time, color = ConduitColors.TextSecondary, fontSize = 13.sp)
+                    if (expanded) {
+                        MarkdownContent(
+                            content = report.body,
+                            imageLoader = imageLoader,
+                            resolvePicture = resolvePicture,
+                            pictureBaseUrl = pictureBaseUrl,
+                            onOpenPicture = onOpenPicture,
+                        )
+                    } else {
+                        Text(
+                            remember(report) { report.preview },
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { expandedOverride = !expanded }) {
+                            Text(tr(if (expanded) "Show less" else "Show all"))
+                        }
+                        TextButton(onClick = { onQuote(report.quote) }) { Text(tr("Quote")) }
+                    }
+                }
+            } else if (noticeLevel != null) {
                 val context = LocalContext.current
                 HermesNoticeRow(
                     message = message,
