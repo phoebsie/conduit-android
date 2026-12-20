@@ -584,3 +584,5 @@ translations of your own there. The current gaps are listed in
 ## Scheduled reports
 
 Completed scheduled reports show a six-line preview. Use Show all or Show less on one report, or choose Open reports in full under Chat settings. Quote inserts the job name and report into the composer.
+
+The report speaker uses the existing Read Aloud player on tap. It skips the scheduler management wrapper and never starts from opening a report.
