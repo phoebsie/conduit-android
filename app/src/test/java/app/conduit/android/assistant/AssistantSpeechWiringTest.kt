@@ -518,7 +518,10 @@ class AssistantSpeechWiringTest {
     @Test fun `a tap opens the assistant when the microphone can't be heard out of sight`() = behindBubble { activity, _ ->
         tapBubble(); answerMic(hears = false)
         assertTrue(opened()); assertNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()); assertEquals("Hermes", label(shown!!))
-        tapBubble(); answerMic(); assertFalse(opened()); recognizer().onError(SpeechRecognizer.ERROR_AUDIO); pass(5_000)
+        tapBubble(); answerMic(); assertFalse(opened())
+        // Before any words Hermes would record instead, and how that ends depends on how fast the test's microphone is read.
+        recognizer().onPartialResults(Bundle().apply { putStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION, arrayListOf("And")) })
+        recognizer().onError(SpeechRecognizer.ERROR_AUDIO); pass(100)
         assertTrue(opened()); assertNotNull(activity.errorMessage)
     }
 
