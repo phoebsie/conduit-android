@@ -154,10 +154,17 @@ class ReplyPieces {
             if (at < 0) continue
             next += at + 1
             // The last one given may have been only half written.
-            val isHalf = next == before.size && now.value.startsWith(left[at])
-            end = if (isHalf) now.range.first + left[at].length else now.range.last + 1
+            end = now.range.first + if (next == before.size) givenOf(now.value, left[at]) else now.value.length
         }
         return reply.substring(end)
+    }
+
+    /** How much of [new] was given as [old]. Reworded while half written, as many words as [old] has. */
+    private fun givenOf(new: String, old: String): Int {
+        if (new.startsWith(old)) return old.length
+        val ends = WORD.findAll(new).map { it.range.last + 1 }.toList()
+        val count = WORD.findAll(old).count()
+        return if (old.last() in SENTENCE_ENDS || count >= ends.size) new.length else ends[count - 1]
     }
 
     private fun isReworded(old: String, new: String): Boolean {
@@ -169,6 +176,7 @@ class ReplyPieces {
     private fun words(sentence: String) = WORD.findAll(sentence.lowercase()).map { it.value }.toSet()
 
     private companion object {
+        const val SENTENCE_ENDS = ".!?…。！？"
         val SENTENCE = Regex("""\S[^\n]*?(?:[.!?…]+(?=\s|$)|[。！？]+|(?=\n)|$)""")
         /** Chinese and Japanese put no spaces between words, so each character counts as one. */
         val WORD = Regex("""[぀-ヿ㐀-鿿]|[\p{L}\p{N}&&[^぀-ヿ㐀-鿿]]+""")
