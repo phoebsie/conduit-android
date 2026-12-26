@@ -410,8 +410,9 @@ class SessionsViewModel(
         // Pulse's home chat (iOS `rememberPulseHome`): gateway-wide, read once per connection / refresh.
         if (includePulse) launch {
             val previews = placesFor(activeDashboardId() ?: dashboardKey(), profile)
+            val reads = previews.pulseReads
             val page = answerOrNull { connection.pulseApi()?.feed(proposals = false, looks = false) } ?: return@launch
-            if (previews.cards == null) previews.unseen = page.unseen
+            if (previews.cards == null && previews.pulseReads == reads) previews.unseen = page.unseen
             pulseHomeChatId = page.homeChatId
             pulseHomeProfile = page.profile
             pulseHomeLoaded = true

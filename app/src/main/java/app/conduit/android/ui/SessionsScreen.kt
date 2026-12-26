@@ -438,8 +438,8 @@ fun SessionsScreen(
     val inboxScope = HermesInboxState.scopeKey(appInstance?.activeWorkDashboardScope(), state.currentProfile)
     val currentInbox = inboxState.takeIf { it.scope == inboxScope } ?: HermesInboxState()
     val inboxUnread = feedsState.dotUnread(criticalOnlyFeeds, scheduled = currentInbox.unreadCount)
-    val inboxUnsupported = currentInbox.unsupported && !pluginCaps.servesFeeds &&
-        pluginCaps.state != NotifierPluginCapabilities.State.Unknown
+    val noFeeds = !pluginCaps.servesFeeds && pluginCaps.state != NotifierPluginCapabilities.State.Unknown
+    val inboxUnsupported = currentInbox.unsupported && noFeeds
     val unavailableTabs = buildSet {
         if (inboxUnsupported) add(V2Tab.INBOX)
         if (!pluginCaps.mayServe("pages")) add(V2Tab.PAGES)
@@ -1405,6 +1405,7 @@ fun SessionsScreen(
                                         unread = inboxUnread,
                                         bots = botsByName,
                                         pictures = profilePictures,
+                                        noFeeds = noFeeds,
                                         onOpenChat = onOpenChat,
                                     )
                                 }
@@ -1421,7 +1422,7 @@ fun SessionsScreen(
                                 V2Tab.PULSE -> {
                                     CombinedPulseScreen(
                                         initialCardId = opening?.cardId,
-                                        onSeen = { places.unseen = 0 },
+                                        onSeen = places::pulseSeen,
                                         group = group,
                                         connection = connection,
                                         onBack = ::leavePage,

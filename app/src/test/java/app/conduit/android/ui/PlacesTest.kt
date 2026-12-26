@@ -87,6 +87,8 @@ class PlacesTest {
         assertFalse(inboxCaughtUp(HermesInboxState(), complete))
         assertFalse(inboxCaughtUp(inbox, complete.copy(failed = mapOf("other" to "offline"))))
         assertTrue(inboxCaughtUp(inbox, complete))
+        assertTrue(inboxCaughtUp(inbox, FeedsState(), noFeeds = true))
+        assertFalse(inboxCaughtUp(HermesInboxState(), FeedsState(), noFeeds = true))
     }
 
     @Test fun pagesKeepTheNewestThreeOnFailureAndClearOnAnEmptyAnswer() = runBlocking {

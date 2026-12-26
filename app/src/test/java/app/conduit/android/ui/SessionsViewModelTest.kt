@@ -681,6 +681,31 @@ class SessionsViewModelTest {
     }
 
     @Test
+    fun `a Pulse count asked for before Pulse was read does not bring the Places dot back`() = runTest {
+        MockWebServer().use { server ->
+            val pulse = PulseApi(DashboardHttp(server.url("/").toString().trimEnd('/'), AuthMode.Token("t"), OkHttpClient()))
+            val dashboard = server.url("/").toString()
+            val rows = fixtureSessions().filterNot { SessionManagement.isCron(it) }.take(2)
+            val base = connection(rows).apply { saved = Credentials(dashboard, AuthMode.Token("t"), "default") }
+            val vm = SessionsViewModel(object : ConduitConnection by base { override fun pulseApi() = pulse }, store)
+            suspend fun answer(unseen: Int, done: () -> Boolean) {
+                server.enqueue(MockResponse().setBody("""{"profile":"${rows[0].profile ?: "default"}","home_chat_id":"${rows[0].id}","cards":[],"unseen":$unseen}"""))
+                val deadline = System.currentTimeMillis() + 3_000L
+                while (!done() && System.currentTimeMillis() < deadline) { advanceUntilIdle(); Thread.sleep(5) }
+                assertTrue(done())
+            }
+            advanceUntilIdle()
+            assertNotNull(server.takeRequest(3, TimeUnit.SECONDS))
+            val places = vm.placesFor(dashboard, "default")
+            places.pulseSeen()
+            answer(2) { vm.state.value.sessions.size == 1 } // Its home chat has left the list.
+            assertEquals(0, places.unseen)
+            vm.refresh()
+            answer(3) { places.unseen == 3 }
+        }
+    }
+
+    @Test
     fun `a timed-out profiles read keeps the chats and says so`() = runTest {
         val rows = fixtureSessions()
         val conn = object : ConduitConnection by connection(rows) {

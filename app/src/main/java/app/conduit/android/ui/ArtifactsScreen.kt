@@ -239,6 +239,11 @@ fun ArtifactsScreen(
         }
     }
 
+    /** One opened from Places goes back there, not to this list. */
+    fun closed() {
+        if (initialArtifact != null) onBack()
+    }
+
     fun openFile(item: ArtifactItem) {
         readBytes(item) { bytes ->
             val uri = PictureSharing.stage(context, bytes, item.name)
@@ -251,12 +256,14 @@ fun ArtifactsScreen(
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             runCatching { context.startActivity(Intent.createChooser(intent, tr("Open"))) }
+                .onSuccess { closed() }
                 .onFailure { failure = tr("Couldn't open the share sheet. Try again.") }
         }
     }
 
     fun openWeb(url: String) {
         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onSuccess { closed() }
             .onFailure { failure = tr("Couldn't open the link. Try again.") }
     }
 
@@ -675,7 +682,7 @@ fun ArtifactsScreen(
             api = remember(feed) { feed.link.workspaceApi() },
             profile = feed.profile,
             entry = entry,
-            onClose = { viewing = null },
+            onClose = { viewing = null; closed() },
             // The saved texts are the dashboard on screen's.
             cache = (context.applicationContext as? app.conduit.android.ConduitApp)?.workspaceTextCache
                 .takeIf { far == null && feed.link === (context.applicationContext as? app.conduit.android.ConduitApp)?.conduitConnection },
@@ -688,20 +695,20 @@ fun ArtifactsScreen(
             startIndex = request.index,
             imageLoader = imageLoaders[request.feed] ?: imageLoaders.values.first(),
             onBytes = { url -> request.feed.bytes(url) },
-            onClose = { gallery = null },
+            onClose = { gallery = null; closed() },
         )
     }
 
     pageView?.let { page ->
-        ArtifactPageViewer(name = page.name, html = page.html, onClose = { pageView = null })
+        ArtifactPageViewer(name = page.name, html = page.html, onClose = { pageView = null; closed() })
     }
 
     missing?.let { item ->
         AlertDialog(
-            onDismissRequest = { missing = null },
+            onDismissRequest = { missing = null; closed() },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surface,
-            confirmButton = { AlertTextButton(tr("OK")) { missing = null } },
+            confirmButton = { AlertTextButton(tr("OK")) { missing = null; closed() } },
             title = { Text(tr("This file is no longer on your Hermes host."), style = MaterialTheme.typography.titleMedium) },
             text = { Text(item.path.orEmpty(), style = MaterialTheme.typography.bodySmall) },
         )
@@ -709,10 +716,10 @@ fun ArtifactsScreen(
 
     failure?.let { message ->
         AlertDialog(
-            onDismissRequest = { failure = null },
+            onDismissRequest = { failure = null; closed() },
             shape = RoundedCornerShape(24.dp),
             containerColor = MaterialTheme.colorScheme.surface,
-            confirmButton = { AlertTextButton(tr("OK")) { failure = null } },
+            confirmButton = { AlertTextButton(tr("OK")) { failure = null; closed() } },
             text = { Text(message, style = MaterialTheme.typography.bodySmall) },
         )
     }

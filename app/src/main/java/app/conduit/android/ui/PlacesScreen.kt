@@ -101,9 +101,10 @@ internal fun previewReports(items: List<HermesInboxItem>, feeds: FeedsState): Li
     return (items.map { PreviewReport.Scheduled(it) } + latest).sortedByDescending { it.at }.take(2)
 }
 
-internal fun inboxCaughtUp(inbox: HermesInboxState, feeds: FeedsState): Boolean =
-    inbox.loaded && feeds.supported && feeds.failed.isEmpty() && feeds.sources.isNotEmpty() &&
-        feeds.sources.all { it.profile in feeds.answered }
+/** With [noFeeds], a plugin without them, only the scheduled runs are waited for. */
+internal fun inboxCaughtUp(inbox: HermesInboxState, feeds: FeedsState, noFeeds: Boolean = false): Boolean =
+    inbox.loaded && (noFeeds || feeds.supported && feeds.failed.isEmpty() && feeds.sources.isNotEmpty() &&
+        feeds.sources.all { it.profile in feeds.answered })
 
 internal fun availablePlaces(caps: NotifierPluginCapabilities, unavailable: Set<V2Tab>) =
     V2Tab.optional.filter { tab ->
@@ -138,7 +139,16 @@ internal class PlacesState {
     var artifacts by mutableStateOf<List<ArtifactItem>?>(null)
     var pages by mutableStateOf<List<ListedPage>?>(null)
 
+    /** Goes up when Pulse is read, so a count asked for before that can't bring the dot back. */
+    var pulseReads = 0
+        private set
+
     fun close() { opening = null }
+
+    fun pulseSeen() {
+        unseen = 0
+        pulseReads++
+    }
 
     suspend fun readPulse(read: suspend () -> PulseFeedPage) {
         val feed = read()
@@ -195,6 +205,7 @@ internal fun PlacesScreen(
     unread: Int,
     bots: Map<String, BotProfile>,
     pictures: BotPictureCache,
+    noFeeds: Boolean = false,
     onOpenChat: (String, String?) -> Unit,
 ) {
     var refresh by remember { mutableIntStateOf(0) }
@@ -210,7 +221,7 @@ internal fun PlacesScreen(
         PlacesContent(
             state, available, inbox, unread, loader,
             onReport = { inboxStore?.openItem(it, onOpenChat) },
-            feeds = feeds, criticalOnly = criticalOnly, onNavigate = onNavigate,
+            feeds = feeds, criticalOnly = criticalOnly, onNavigate = onNavigate, noFeeds = noFeeds,
         ) { card ->
             val name = card.profile.ifBlank { profile }
             val label = profileDisplayName(name, bots)
@@ -246,6 +257,7 @@ internal fun PlacesContent(
     feeds: FeedsState,
     criticalOnly: Set<String>,
     onNavigate: (String) -> Unit,
+    noFeeds: Boolean = false,
     byline: @Composable RowScope.(PulseCard) -> Unit,
 ) {
     val reports = remember(inbox.items, feeds.rows) { previewReports(inbox.items, feeds) }
@@ -287,7 +299,7 @@ internal fun PlacesContent(
                     val hint = when {
                         !compact || badge > 0 -> null
                         place == PULSE && state.cards != null -> tr("All caught up")
-                        place == INBOX && inboxCaughtUp(inbox, feeds) -> tr("All caught up")
+                        place == INBOX && inboxCaughtUp(inbox, feeds, noFeeds) -> tr("All caught up")
                         place == ARTIFACTS && state.artifacts != null -> tr("No Artifacts Yet")
                         place == PAGES && state.pages != null -> tr("No Live Pages Yet")
                         else -> null
@@ -401,8 +413,8 @@ private fun InboxPreview(
                     }
                     is PreviewReport.Latest -> {
                         val feed = report.row.feed
-                        val critical = feed.criticalUnread > 0
-                        val unread = critical || (feed.unread > 0 && !feeds.isCriticalOnly(report.row, criticalOnly))
+                        val unread = feeds.dotUnread(report.row, criticalOnly) > 0
+                        val critical = unread && feed.criticalUnread > 0
                         val title = feed.latestTitle?.takeIf { it.isNotBlank() }
                         ReportRow(title ?: feed.name, if (title == null) "" else feed.name, unread, critical, previewTextColor) {
                             onNavigate(FeedRoutes.reports(feeds.dashboardId, report.row))

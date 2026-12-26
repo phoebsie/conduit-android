@@ -26,11 +26,13 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -90,6 +92,12 @@ class PlacesUiTest {
         compose.onNodeWithText("Rain tonight").assertIsDisplayed()
         feeds.value = feeds.value.copy(rows = listOf(row.copy(feed = row.feed.copy(criticalUnread = 1))))
         compose.onNodeWithContentDescription("critical report unread").assertIsDisplayed()
+        // Kept off the Inbox dot, a feed gets none here either.
+        val critical = feeds.value
+        feeds.value = critical.copy(rows = critical.rows.map { it.copy(feed = it.feed.copy(inboxDot = FeedDot.NEVER)) })
+        compose.onNodeWithContentDescription("critical report unread").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Unread").assertDoesNotExist()
+        feeds.value = critical
         compose.onNodeWithText("Rain tonight").performClick()
         assertEquals("inbox/reports?dashboard=home&profile=garden%20bot&feed=f_123456789abc", route)
         assertEquals(null, state.opening)
@@ -166,6 +174,62 @@ class PlacesUiTest {
             compose.waitUntil(10_000) { compose.onAllNodesWithText("Done").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Done").performClick()
             compose.onNodeWithText("Places").assertIsDisplayed()
+            loader.shutdown()
+        }
+    }
+
+    @Test fun closingAnArtifactOpenedFromPlacesReturnsToPlaces() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val path = request.requestUrl!!.queryParameter("path") ?: return MockResponse().setBody("""{"ok":true,"items":[]}""")
+                    if (path == "/gone.zip") return MockResponse().setResponseCode(404)
+                    return MockResponse().setBody("""{"dataUrl":"data:text/plain;base64,SGVsbG8="}""")
+                }
+            }
+            val api = ArtifactsApi(DashboardHttp(server.url("/").toString().trimEnd('/'), AuthMode.Token("t"), OkHttpClient()))
+            val connection = object : ConduitConnection by FakeConnection() { override fun artifactsApi() = api }
+            fun item(kind: ArtifactKind, name: String, url: String? = null) = ArtifactItem(kind, ArtifactSource.Written, name,
+                "/$name".takeIf { url == null }, url, null, true, null, "", "", 4, 1.0)
+            val state = PlacesState()
+            val loader = ImageLoader.Builder(RuntimeEnvironment.getApplication()).build()
+            compose.setContent {
+                ConduitTheme {
+                    if (state.opening?.tab == V2Tab.ARTIFACTS) {
+                        ArtifactsScreen(connection, "default", emptyList(), null, state::close, {}, chatScoped = false,
+                            initialArtifact = state.opening?.artifact)
+                    } else {
+                        PlacesContent(state, listOf(V2Tab.ARTIFACTS), HermesInboxState(), 0, loader, {}, FeedsState(), emptySet(), {}) {}
+                    }
+                }
+            }
+            fun open(item: ArtifactItem) {
+                compose.runOnIdle { state.artifacts = listOf(item) }
+                compose.onNodeWithContentDescription(item.name).performScrollTo().performClick()
+            }
+            fun closeWith(button: String) {
+                compose.waitUntil(10_000) { compose.onAllNodesWithText(button).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(V2Tab.ARTIFACTS, state.opening?.tab)
+                compose.onNodeWithText(button).performClick()
+                compose.onNodeWithText("Places").assertIsDisplayed()
+            }
+            for (item in listOf(item(ArtifactKind.Image, "a.png"), item(ArtifactKind.Page, "b.html"), item(ArtifactKind.File, "c.txt"))) {
+                open(item)
+                closeWith("Done")
+            }
+            open(item(ArtifactKind.File, "gone.zip"))
+            closeWith("OK")
+            // Another app shows these, over Places.
+            val app = shadowOf(RuntimeEnvironment.getApplication())
+            for (item in listOf(item(ArtifactKind.File, "d.zip"), item(ArtifactKind.Link, "Site", "https://example.invalid"))) {
+                open(item)
+                compose.waitUntil(10_000) { state.opening == null }
+                assertNotNull(item.name, app.nextStartedActivity)
+                compose.onNodeWithText("Places").assertIsDisplayed()
+            }
+            // Its heading opens the list.
+            compose.onNodeWithText("Artifacts").performClick()
+            compose.onNodeWithText("Places").assertDoesNotExist()
             loader.shutdown()
         }
     }
