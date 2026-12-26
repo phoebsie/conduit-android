@@ -26,7 +26,7 @@
 
     <!-- The composer's dictate mic (SpeechRecognizer). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- A Classic or GPT-Live call plays through the loudspeaker or a headset instead of the earpiece. Granted at install. -->
+    <!-- A Classic or GPT-Live call plays through the loudspeaker or a headset instead of the earpiece, unless you choose the earpiece in Classic. Granted at install. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- QR pairing codes on the sign-in screen (images never leave the device) and the
          composer's camera capture: Android denies ACTION_IMAGE_CAPTURE to an app that
