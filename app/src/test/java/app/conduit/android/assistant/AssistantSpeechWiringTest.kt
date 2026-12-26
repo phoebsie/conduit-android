@@ -23,6 +23,8 @@ import app.conduit.android.*
 import app.conduit.android.data.AppStrings
 import app.conduit.android.data.ChatIds
 import app.conduit.android.data.Credentials
+import app.conduit.android.phone.PhoneChange
+import app.conduit.android.phone.PhoneChangePrompt
 import app.conduit.android.proto.Approval
 import app.conduit.android.proto.StreamEvent
 import app.conduit.android.ui.*
@@ -35,6 +37,7 @@ import java.security.Provider
 import java.security.Security
 import java.time.Duration
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import org.junit.*
 import org.junit.Assert.*
@@ -513,6 +516,13 @@ class AssistantSpeechWiringTest {
         connection.events.tryEmit(StreamEvent.ApprovalRequest("live-7", Approval("live-7", "r1", "water the roses", null))); pass(300)
         assertEquals("Hermes · Needs you", label(shown!!)); assertEquals("Open", tapAction())
         tapBubble(); assertTrue(opened()); assertNull(nextService())
+    }
+
+    @Test fun `a tap opens the assistant while a change to the phone waits for an answer`() = behindBubble { _, _ ->
+        val prompts = ReflectionHelpers.getField<MutableStateFlow<List<PhoneChangePrompt>>>(app.phoneSyncController.engine, "_prompts")
+        prompts.value = listOf(PhoneChangePrompt(PhoneChange("c1", PhoneChange.Kind.SET_ALARM))); pass(100)
+        assertEquals("Hermes", label(shown!!)); assertEquals("Open", tapAction()); tapBubble(); assertTrue(opened()); assertNull(nextService())
+        prompts.value = emptyList(); pass(100); assertEquals("Talk", tapAction())
     }
 
     @Test fun `a tap opens the assistant when the microphone can't be heard out of sight`() = behindBubble { activity, _ ->

@@ -119,6 +119,8 @@ class AssistantActivity : FragmentActivity() {
     private var isLeaving = false
     private var awayJob: Job? = null
     private var needsYou = false
+    /** A card waits to be seen. One for a change to the phone doesn't stop Hermes, so it isn't in [needsYou]. */
+    private val hasCard get() = needsYou || app?.phoneSyncController?.prompts?.value?.isNotEmpty() == true
     /** Something is in front of it, though Android may not call it stopped yet. */
     private var isBehind = false
     private var asksToUnlock = false
@@ -298,6 +300,7 @@ class AssistantActivity : FragmentActivity() {
         val chat = session?.chat ?: return
         awayJob?.cancel()
         awayJob = lifecycleScope.launch {
+            launch { app?.phoneSyncController?.prompts?.collect { syncReply() } }
             chat.state.map { it.busy to it.needsUser }.distinctUntilChanged().collectLatest { (busy, needsUser) ->
                 needsYou = needsUser
                 syncReply()
@@ -320,7 +323,7 @@ class AssistantActivity : FragmentActivity() {
         val dictation = bubbleDictation
         if (isTalking || dictation?.isCapturing == true) return stopTalking()
         val hasMicrophone = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!isAway || needsYou || dictation == null || !hasMicrophone || isKeyguardLocked() || isAppLocked()) return bringForward()
+        if (!isAway || hasCard || dictation == null || !hasMicrophone || isKeyguardLocked() || isAppLocked()) return bringForward()
         isOpeningMic = true; micRuns = true
         app?.connection?.foregrounded() // The words may be the first in a long while.
         app?.readAloud?.stop()
@@ -387,7 +390,7 @@ class AssistantActivity : FragmentActivity() {
         ).also { bubble = it }
         val mic = if (!isTalking) BubbleMic.Off else if (bubbleDictation?.isListeningReady == true) BubbleMic.On else BubbleMic.Starting
         val transcribing = bubbleDictation?.phase == AssistantDictationPhase.Transcribing
-        val tap = if (isTalking || transcribing) tr("Stop") else if (needsYou) tr("Open") else tr("Talk")
+        val tap = if (isTalking || transcribing) tr("Stop") else if (hasCard) tr("Open") else tr("Talk")
         shown.show(BubbleLook(botName(), if (transcribing) ReplyState.Thinking else state, answerReady, mic, tap))
     }
 

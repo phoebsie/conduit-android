@@ -1868,8 +1868,9 @@ releases that hold.
   to resume. The microphone never comes back on by itself, and an answer that
   arrives while you talk waits, paused. Said while Hermes is still answering,
   new words are sent once it has finished, and only their answer is read. A tap
-  opens the assistant instead when Hermes needs an approval or an answer, or
-  when the microphone can't be used out of sight. Locking the phone, turning the
+  opens the assistant instead when Hermes needs an approval or an answer, when a
+  change to your phone waits for your OK, or when the microphone can't be used
+  out of sight. Locking the phone, turning the
   screen off, opening the assistant or closing the bubble stops listening.
   Android may show a small **Listening** notification while the microphone is on.
 - **One voice at a time.** A spoken reply, from the assistant or Read Aloud,
