@@ -94,8 +94,8 @@ internal class AssistantTurn(
     }
 
     private fun over() {
+        if (reading == null && SpokenText.filter(unread).isNotBlank()) readUnread()
         val wasRead = reading != null
-        if (!wasRead && SpokenText.filter(unread).isNotBlank()) readUnread()
         close()
         onOver?.invoke(wasRead)
         // Last: between thinking and speaking the reply is never over.

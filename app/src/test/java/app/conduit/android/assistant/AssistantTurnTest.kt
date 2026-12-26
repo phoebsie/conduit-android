@@ -88,7 +88,8 @@ class AssistantTurnTest {
     }
 
     @Test fun `short words the filter held back are read once the reply is whole`() {
-        ask(); write("M"); assertTrue(heard.isEmpty()); write("M", busy = false); assertEquals(listOf("M"), heard)
+        var over: Boolean? = null; turn.onOver = { over = it }
+        ask(); write("M"); assertTrue(heard.isEmpty()); write("M", busy = false); assertEquals(listOf("M"), heard); assertEquals(true, over)
     }
 
     @Test fun `a card ends the words before it, and the rest is read after it`() {

@@ -85,6 +85,8 @@ class VoiceTurnTest {
             given("The answer is 4.", "The answer is 5.", "The answer is 5. More detail.", "The answer is 5. More detail. Bye."))
         // Reworded while its last sentence was half written.
         assertEquals(listOf("Let me check. I", " found it."), given("Let me check. I", "Let me check! I found it."))
+        assertEquals(listOf("The result is", " 42.", " Bye."), given("The result is", "The result was 42.", "The result was 42. Bye."))
+        assertEquals(listOf("The answer is 4", "", " Bye."), given("The answer is 4", "The answer is 5.", "The answer is 5. Bye."))
         // A step's words dropped from the final reply.
         assertEquals(listOf("Let me check.\n\nIt is", " noon."), given("Let me check.\n\nIt is", "It is noon."))
         // A new sentence much like one already given is still new.
