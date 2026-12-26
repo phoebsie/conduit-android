@@ -18,7 +18,7 @@ build and tooling, and [`relay/README.md`](../relay/README.md) for the push rela
 | `push/` | Pairing, 3 push transports, notifications, E2E | `PushTransport.kt`, `PushNotifier.kt`, `NotificationE2E.kt`, `RelayClient.kt`, `TokenProof.kt` |
 | `voice/` | Classic voice loop, dictation, read-aloud, wake phrase, live transcription | `VoiceMode.kt`, `VoiceConversation.kt`, `HermesLiveTranscription.kt` |
 | `voice/live/` | Streaming live-voice provider wires | `GeminiLiveProtocol.kt`, `QwenLiveProtocol.kt`, `GrokLiveProtocol.kt`, `LocalLiveProtocol.kt` |
-| `assistant/` | Android default digital assistant (`VoiceInteractionService`), unbounded dictation overlay, screen context handoff, recognition proxy | `ConduitVoiceInteractionSession.kt` (also hosts `ConduitVoiceInteractionService` & `ConduitVoiceInteractionSessionService`), `ConduitRecognitionService.kt`, `AssistantActivity.kt`, `AssistantDictationController.kt`, `AssistantTurn.kt`, `AssistantBubble.kt`, `AssistantSpeech.kt`, `AssistantSheet.kt`, `LiveTranscriptText.kt`, `AssistantTriggerAnimation.kt`, `AssistantContextStore.kt`, `AssistantPrefs.kt`, `AssistantRole.kt` |
+| `assistant/` | Android default digital assistant (`VoiceInteractionService`), unbounded dictation overlay, screen context handoff, recognition proxy | `ConduitVoiceInteractionSession.kt` (also hosts `ConduitVoiceInteractionService` & `ConduitVoiceInteractionSessionService`), `ConduitRecognitionService.kt`, `AssistantActivity.kt`, `AssistantDictationController.kt`, `AssistantTurn.kt`, `AssistantBubble.kt`, `BubbleMicrophoneService.kt`, `AssistantSpeech.kt`, `AssistantSheet.kt`, `LiveTranscriptText.kt`, `AssistantTriggerAnimation.kt`, `AssistantContextStore.kt`, `AssistantPrefs.kt`, `AssistantRole.kt` |
 | `calls/` | Hermes calls as Android Telecom calls | `ConduitCallManager.kt`, `ConduitConnectionService.kt`, `IncomingCalls.kt`, `CallPlan.kt` |
 | `computer/` | Conduit for desktop: its codes, the sealed sign-in exchange, the one-time offer | `ComputerPairing.kt`, `ComputerMailbox.kt`, `DesktopOffer.kt`, `Bip39Words.kt` |
 | `location/` | Sealed location sharing, spots/geofences | `LocationController.kt`, `LocationCrypto.kt`, `SealedHostClient.kt` |
@@ -114,7 +114,10 @@ build and tooling, and [`relay/README.md`](../relay/README.md) for the push rela
   `HermesInboxStore.kt` over profile-scoped `inbox.list` / `inbox.read` JSON-RPCs plus `gateway.ready` `change_events` and
   `sessions.changed` coalescing), Inbox feeds (`Feeds.kt` models without sender tokens, list rules and `FeedsApi` over
   `/api/plugins/conduit_push/feeds`; app-scoped `FeedsStore.kt` reads every profile's feeds, binds each request to the
-  dashboard it was opened on, and broadcasts read marks; `FeedIcons.kt` suggests each feed's icon and keeps chosen ones on the phone; `FeedDots.kt` keeps there which feeds light the Inbox dot with critical reports only),
+  dashboard it was opened on, and broadcasts read marks; `FeedIcons.kt` suggests each feed's icon and keeps chosen ones on the phone; `FeedDots.kt` keeps the two local choices for older plugins.
+  On fresh listings the store carries a local critical-only choice to a feed still on `all`, once per dashboard
+  session, retaining failed choices for the next session. The host's `dot_unread` counts toward the Inbox dot
+  independently of the mailbox count. Only `by: "hermes"` identifies a report filed by Hermes),
   chat categories (`ChatCategories.kt` is the synced value, its merge and the Chats list's split; app-scoped `ChatCategoriesStore.kt` keeps a copy per
   dashboard and the copy last agreed on per profile, and merges over `/api/plugins/conduit_push/conduit-prefs`),
   Let Hermes change settings (`AgentSettings.kt` model and per-request decision; app-scoped, main-thread `AgentSettingsSync.kt` exchanges the
@@ -223,6 +226,8 @@ build and tooling, and [`relay/README.md`](../relay/README.md) for the push rela
   Java-only (`java.util.Locale`, no Compose types), while `InlineMarkdownParser` and `CodeHighlighter` import
   `androidx.compose.ui.*` types (`Color`, `AnnotatedString`, `SpanStyle`). Only the parser/splitter are free of Compose types;
   `MarkdownContent.kt` (in `ui/`) assembles the blocks and hands math/diagram segments to the bundled WebView renderers.
+  `LongText` holds the page sizes of long code, thoughts, tool results and tables, and splits code into one `Text` per 100 lines:
+  laying out a single coloured `Text` takes time that grows with the square of its length.
 - **`ui/theme/`**. Visual tokens/appearance: `ConduitColors` (dark default, light values), `AppearanceSettings` (persisted
   theme/accent/moving-background, loaded in `ConduitApp.onCreate` immediately after `AppLanguageController.init`, which runs first;
   `ConduitTheme` also keeps its system increased-contrast state current),
@@ -476,7 +481,7 @@ phone (`ConduitApp`).
   and configures `EXTRA_SEGMENTED_SESSION` for multi-utterance profiles (`Dictation`, `VoiceTurnManual`, `Wake`) while keeping hands-free `VoiceTurn` in fast single-utterance mode (backed by bounded post-`onEndOfSpeech`/post-segment settle and partial-idle stop timers in `VoiceListener`, where a longer `TurnPause` makes the partial-idle timer alone end the turn and restarts a recognizer that stops sooner, `DictationTranscript.receiveSegment` accumulating segments,
   `SpeechRecognizers.pickFormattedHypothesis` preferring same-word punctuated hypotheses, `SpeechRecognizers.extractPartialText` merging `RESULTS_RECOGNITION` + `UNSTABLE_TEXT`,
   and `DictationFormatter` applying an on-device punctuation/capitalization/custom-word cleanup pass on finalized Android segments and turns).
-  Hermes STT shares `HermesLiveFeed` (`/api/audio/transcribe-stream` with WAV upload fallback) across both `ComposerDictationService` (10 s silence, 300 ms manual-stop tail) and `VoiceListener` (2.2 s hands-free silence, or the chosen `TurnPause`, 300 ms PTT release tail) with RMS level metering in `PcmRecorder`.
+  Hermes STT shares `HermesLiveFeed` (`/api/audio/transcribe-stream` with WAV upload fallback) across both `ComposerDictationService` (10 s silence, 300 ms manual-stop tail) and `VoiceListener` (1.25 s of silence unless a longer `TurnPause` is chosen, which Classic and the assistant each store for themselves, 300 ms PTT release tail) with RMS level metering in `PcmRecorder`.
   Dictation and Classic voice gate ready cues on `onReadyForSpeech` (with a ready-timeout failover). `WakeController` gates
   foreground eligibility on resumed activity state (`onActivityResumed`/`onActivityPaused`) plus `MainActivity.onTopResumedActivityChanged`
   on Android 10+ so wake yields when another app takes focus in split-screen/multi-window (falling back to pause/resume on
@@ -530,7 +535,7 @@ plus the translucent `AssistantActivity` (`ACTION_ASSIST`/`ACTION_VOICE_COMMAND`
   finishing early once expected callbacks arrive) to receive `onHandleAssist(AssistState)` / `onHandleScreenshot(Bitmap?)`,
   skipping Conduit's own overlay and preserving focused-window preference without dropping multi-window fallbacks, then
   extracts screen context into RAM with `AssistContextExtractor` (skipping hidden, password, PIN, OTP/card autofill fields;
-  `http`/`https` URLs only; 8,000-char cap). `AssistantContextStore` recycles held Bitmaps on replacement/expiry/dismiss and
+  `http`/`https` URLs only; 100,000-char cap). `AssistantContextStore` recycles held Bitmaps on replacement/expiry/dismiss and
   is cleared on sign-out, dashboard change, and overlay close. `onLockscreenShown()` and `ACTION_SCREEN_OFF` stop voice
   capture immediately and dismiss the overlay.
 - **Delegate recognition service.** AOSP requires a `recognitionService` in the voice-interaction metadata. `ConduitRecognitionService`
@@ -550,12 +555,14 @@ plus the translucent `AssistantActivity` (`ACTION_ASSIST`/`ACTION_VOICE_COMMAND`
   `VoiceListener` (auto-muting the mic while Hermes speaks and auto-unmuting on completion, and stopping
   capture while the activity is stopped). One `AssistantSpeech` per chat owns the `ReplySpeaker` for both voice and keyboard
   mode, so the reply it holds, playing or paused, outlives the dictation loop: it ends when it finishes, when new words are
-  sent, or when the overlay closes. `AssistantTurn` follows a sent turn to its whole reply for both modes, outside Compose, as
-  composition stops with the activity. When unlocked, `AssistantSheet.kt` also renders pending `PhoneChangeCard`,
+  sent, or when the overlay closes. `AssistantTurn` follows a sent turn to the end of its reply for both modes, outside Compose, as
+  composition stops with the activity, and passes its words on as they are written (`ReplyPieces`, shared with Classic). A card
+  (`VoiceChatPort.waitsForUser`) ends the part being read, so the loop can listen for the answer; later words start a new part.
+  Words over a running turn wait for it to end, or go to the server's queue if the overlay closes first. When unlocked, `AssistantSheet.kt` also renders pending `PhoneChangeCard`,
   `PhoneAutoAddedBanner`, and `PhoneChangeErrorBanner` (awaiting a non-queuing `PhoneSyncController.checkPendingChanges()` on open, turn end, and while a turn is busy
   when phone sync accepts changes and no phone prompt is visible, pausing while prompts are shown and keeping committed native mutations plus receipt recording cancellation-safe in `PhoneSyncEngine.applyNow`) and chat `ApprovalCard` inline inside a bounded scrollable stage above the pinned orb or keyboard composer; `AssistantConfirmation.kt`
   matches unambiguous spoken or typed confirm/deny phrases (including card-specific verbs and explicit approval scopes, without mapping generic affirmatives to persistent grants or guessing between simultaneous cards), binds keyboard confirmation drafts to the card visible when typing began (via `nextDraftConfirmationKey` / `matchAssistantConfirmation`, while keeping **Stop** available alongside **Send** during busy turns), and binds approval answers to the rendered `Approval` identity via `ChatViewModel.answerApproval(expected, choice)` (returning `Boolean` so stale or replaced cards trigger retry feedback instead of silent consumption or leaking into chat). Unrelated speech while busy queues through `chat.queue(...)` without burning silence retries, and `AssistantDictationController.setConfirmationKey` wakes the mic during blocked turns, restarts capture on card-to-card transitions, preserves active `Listening`/`Transcribing` captures on blank replies, and keeps the active `VoiceTurnWatcher` alive (unless manually muted). Swiping up
-  deep-links `conduit://session/<id>?profile=<profile>` (or `conduit://new?profile=<profile>` when an empty chat uses a non-active profile, else `conduit://new`, without switching shared credentials) and hands any held `ReplySpeaker` (playing or paused) directly to `ReadAloudController.adopt(...)` without interrupting audio while keeping wake listening held until playback ends or stops; tapping **Live** adds a `VoiceLaunch.request`
+  deep-links `conduit://session/<id>?profile=<profile>` (or `conduit://new?profile=<profile>` when an empty chat uses a non-active profile, else `conduit://new`, without switching shared credentials) and hands any held `ReplySpeaker` (playing or paused) directly to `ReadAloudController.adopt(...)` without interrupting audio while keeping wake listening held until playback ends or stops (a half-written reply is told to finish there, and "Read replies aloud" does not start it again); tapping **Live** adds a `VoiceLaunch.request`
   handoff into `VoiceConversationSheet` (all six voice modes), dismissing Keyguard first on the lock screen. Opt-in screen text
   wraps prompts via `ScreenContextPromptBuilder`; opt-in screenshots are copied safely from RAM, JPEG-compressed (quality 85,
   1920 px long edge) into `AttachmentStaging` only on submit, and await `ChatViewModel.awaitOpen()` before upload. While started,
@@ -576,11 +583,19 @@ plus the translucent `AssistantActivity` (`ACTION_ASSIST`/`ACTION_VOICE_COMMAND`
   reply; `AppLanguageController.wrap` therefore overrides only the locale.
 - **Floating bubble.** `AssistantBubble.kt` is one small `TYPE_APPLICATION_OVERLAY` window of plain views, as a Compose
   window would need a lifecycle of its own. `AssistantActivity.syncBubble` shows it only while the chat is out of sight, the
-  setting is on and Android's permission is given; its tap brings the waiting task forward. Minimizing shows it at
+  setting is on and Android's permission is given; a hold brings the waiting task forward. Minimizing shows it at
   once, for the overlay to shrink into, and counts as out of sight before Android stops the activity. After a swipe up, `ReadAloudController.handBack` returns the speaker it
   adopted: a new assistant then opens the stored chat instead of a fresh one. The picture comes from
-  `NotificationAvatarCache` and is drawn once; only the ring redraws, and only while thinking or speaking with motion allowed.
+  `NotificationAvatarCache` and is drawn once; only the ring redraws, and only while thinking, speaking or hearing a voice with motion allowed.
   Android hides the window on the lock screen and wherever an app refuses overlays.
+- **Talking from the bubble.** `AssistantActivity.bubbleTapped` runs `AssistantDictationController.talk`: one capture while away,
+  which `listen()` still refuses everywhere else. The keyboard view has a controller too, active only for this. Android silences
+  the microphone of an app out of sight, and `SpeechRecognizer` refuses such a caller with `ERROR_INSUFFICIENT_PERMISSIONS`,
+  so each capture runs under `BubbleMicrophoneService`, a `microphone` foreground service. An app may start one from the
+  background only in a few cases, among them a visible window, which the tapped bubble is; being the default assistant isn't
+  needed. The service checks `OPSTR_RECORD_AUDIO` before anything listens, as a refusal is an exception only from Android 14.
+  Refused, or if the recognizer fails, the assistant opens. `syncReply` stops the service with the capture and keeps a reply that
+  arrives meanwhile paused.
 - **Reply playback.** `voice/ReplyPlayback.kt` is the one owner in front of the assistant's reply and `ReadAloudController`:
   audio focus, one voice at a time, and the state that
   `voice/ReplyMediaService.kt` shows. After a temporary focus loss, only an explicit handoff of the same

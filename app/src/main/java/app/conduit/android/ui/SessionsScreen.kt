@@ -1156,7 +1156,7 @@ fun SessionsScreen(
                                 actionMode = actionMode,
                                 pulseHasUnseen = places.unseen > 0 && V2Tab.PULSE in availablePlaces,
                                 inboxHasUnread = inboxUnread > 0,
-                                inboxHasCritical = feedsState.hasCriticalUnread,
+                                inboxHasCritical = feedsState.hasCriticalDot(criticalOnlyFeeds),
                                 settingsHasUpdate = hasAvailableUpdate,
                                 onSelect = { tab -> selectedTabToken = tab.token },
                                 onAction = {

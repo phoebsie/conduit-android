@@ -262,8 +262,8 @@ most recently updated Live Pages across your bots. That's the starting
 order on Android and the fixed order on iPhone. Empty sections share a
 card with their empty neighbours.
 Sections your dashboard doesn't support stay out. Tap a heading for the
-whole list or an item to open it. Back returns to Places. Pull down to
-refresh. A failed read keeps the last preview for this dashboard and profile.
+whole list or an item to open it. Going back or closing the item returns to
+Places. Pull down to refresh. A failed read keeps the last preview for this dashboard and profile.
 Previews use the current dashboard. Opening a heading keeps the same
 dashboard choices as opening that page elsewhere.
 
@@ -280,15 +280,14 @@ section. **Reset to automatic order** restores the starting order.
 The Inbox preview takes the latest report from each unmuted feed and
 mixes them with scheduled runs by time. A feed report shows its feed name
 under the title. Tap it to see that feed's reports, or tap a scheduled run
-to open its chat. A dot beside a feed means it has unread reports. It turns
-red for unread critical reports and respects **Critical only**. “All caught
-up” waits for both scheduled runs and feeds to load.
+to open its chat. A dot beside a feed means it has unread reports that count
+toward the Inbox dot, and it is red when one of them is critical. “All caught
+up” waits for scheduled runs, and for feeds where the plugin has them.
 
 Places shows a dot for new Pulse cards or unread Inbox reports when the
-corresponding tab isn't in the bar. The Inbox dot is amber (your accent
-colour) for unread reports and red while a critical one is unread. Screen
-readers say which. A feed set to **Critical only** (see Inbox feeds) lights
-it with its critical reports alone.
+corresponding tab isn't in the bar. The Inbox dot is your accent colour for
+unread reports and red when a critical report lights it. Screen readers say
+which. Each feed chooses which reports count toward the dot (see Inbox feeds).
 
 ## Entry surfaces: deep links, share sheet, shortcuts, widget, QR
 
@@ -351,12 +350,14 @@ Sharing text, links, pictures, or files **to Conduit** from any app
 `video/*`, `application/*`) copies the files into Conduit right away (since
 the sender's read permission ends with the share) and places the result in a
 new chat's composer as a draft. Nothing is sent until you tap Send.
-One share can carry at most 10 files; shared text is cut at 100,000
+A share carries every file it brings (Hermes's own limit on a message's
+attachments still applies when you send); shared text is cut at 100,000
 characters (and 400,000 UTF-8 bytes), and a shared subject not already in
 the text is placed on a line above it. Files over the size limit or
 unreadable are skipped, and the reasons are shown once in the chat.
 Picking an existing chat to share into is not built yet, so every share
-lands in a new chat.
+lands in a new chat. A sent message of more than 16,000 characters is
+shown as typed, without Markdown, so a long one does not stall the chat.
 
 ### App shortcuts, App Actions, home-screen widget, and Quick Settings tile
 
@@ -525,7 +526,7 @@ cache or marking caller-supplied labels as unverified), the profile, and
 the full scrollable message with its character count before anything is
 sent; no app can send silently. In-flight sends live in a `ViewModel` so
 rotation does not cancel or duplicate a send. If App Lock is set, the saved
-sign-in must be unlocked first. The sender trims and caps text at 20,000
+sign-in must be unlocked first. The sender trims and caps text at 100,000
 characters, can wait up to 25 seconds for a reply, reuses named chats
 (including case-insensitively, up to 40 remembered per profile), and
 recovers from dropped connections and reaped runtimes without duplicating a
@@ -924,15 +925,34 @@ chat reloads and offline restores.
 ### Composer: attachment size
 
 **Settings > Chat > Attachments** sets the largest file the composer takes: 8,
-16 (the default), 32, 64 or 100 MB. A file up to 11 MB goes to Hermes inside
+16, 32, 64 or 100 MB (the default). A file up to 11 MB goes to Hermes inside
 one chat message; a larger one is uploaded to the dashboard first
 (`/api/files/upload-stream`), read from storage as it goes out. 100 MB is what
 that route takes. If Hermes is behind a proxy, the proxy's own upload limit
 applies as well (nginx allows 1 MB unless `client_max_body_size` says
 otherwise), and Conduit says so when an upload is refused for its size.
-Leaving the chat stops an upload that is still running. A picture is scaled
-down to 2048 px before it is sent; a GIF too large for one message goes as a
+Leaving the chat stops an upload that is still running. A picture over
+2048 px is sent as a JPEG (a PNG if it is see-through) of at most 4096 px and
+about 3.75 MB, or 3072 or 2048 px when it would be larger than that. With more
+than 34 pictures in a message, those over 2048 px are made smaller still, to
+help the message stay within the 128 MB Hermes takes.
+Sent pictures show as one mosaic of up to nine; past nine the last tile says
+how many more there are. A GIF too large for one message goes as a
 file. Files in group rooms have their own limit, see below.
+
+Conduit sets no limit of its own on how many files and photos one message
+carries: **Photo library** takes as many as the system picker allows in one
+go (100 on Android 13, 150 on Android 14 and later), **Document or file**
+takes several at once, picking again adds to what is already attached, and a
+share keeps every file it brings. What Hermes admits is a separate limit:
+stock Hermes takes at most 10 pictures, audio files or video clips as
+attachments in one message (`prompt.submit` attachments, and the staged
+`image.attach_bytes` / `media.attach_bytes` queue;
+`gateway/session_ingress_media.py` `_ATTACHMENT_LIMIT`), and bounds their
+total size (`gateway.max_inbound_media_bytes`, 128 MiB by default). Other
+files travel as `@file:` references in the message text, which Hermes does
+not count. Sending more than 10 pictures or clips in one message needs the
+host's limit raised.
 
 ### Composer: pasted pictures
 
@@ -1050,7 +1070,7 @@ Hermes Desktop and Web:
 
 ### Inbox feeds
 
-A feed is a stream your own scripts and services post reports to. When the
+A feed collects reports from your scripts, services and, with permission, Hermes. When the
 notifier plugin serves feeds (capability `feeds`) and at least one exists, the
 Inbox becomes a mailbox; without feeds, or on an older plugin, it stays the
 scheduled jobs' list.
@@ -1081,15 +1101,22 @@ scheduled jobs' list.
   **Icon** in the feed's settings changes it, on this phone only. Red is kept
   for critical: a feed with an unread critical report has a red count and an
   icon beside its latest report.
-- **Inbox dot:** Each feed's settings choose what lights the dot: **All reports**
-  (the default) or **Critical only**, for a feed you only check now and then. Its
-  ordinary reports wait, unread and in **All unread** and search as before; an
-  unread critical one lights the dot until it is read. Its count is grey, not the
-  accent colour, and so is **All unread**'s when nothing in it lights the dot;
-  TalkBack says a grey count is not lighting the Inbox dot.
-  Scheduled jobs light the dot as before, and notifications and **Muted** are
-  unchanged. The choice is kept on this phone for each dashboard, profile and
-  feed, not synced. iOS doesn't have it.
+- **Inbox dot** chooses **All reports** (the default), **Warning and critical**,
+  **Critical only** or **Never**. The feed keeps the choice for all devices.
+  Only matching unread reports from unmuted feeds count toward the dot.
+  **Never** keeps even critical reports off it. Critical counts stay red.
+  Other counts turn grey when none of those reports light the dot, and
+  TalkBack says when a count is quiet. The feed's unread count, **All unread**,
+  search, scheduled jobs and notifications stay the same.
+  Older plugins still offer **All reports** and **Critical only** on this phone.
+  When the plugin gains the setting, Android carries **Critical only** over
+  if the feed still uses **All reports**. Any other feed choice wins.
+- **Let Hermes file reports** allows Hermes to file reports from chats and
+  scheduled jobs without asking each time. Turn it off in the feed's settings
+  to revoke permission. Older plugins omit the switch. Reports the plugin
+  identifies as Hermes' say **Filed by Hermes** in the list, on the page,
+  in **Copy** and **Ask Hermes**, and when read aloud. A script writing the
+  same words gets no attribution.
 - **Reports:** Newest first, one card per day, 50 at a time. A row has the
   title, the body's first line without its Markdown marks, and the time; unread
   ones are bold with a dot, and only a warning or critical report has a severity
@@ -1102,11 +1129,13 @@ scheduled jobs' list.
   stays unread, and it isn't offered while a severity or search hides reports it
   would mark.
 - **A report:** Markdown from outside Conduit. Pictures are links, only web
-  links open, and only on a tap. A body too heavy to lay out, or with a table cell too
-  long to draw whole, shows as text.
+  links open, and only on a tap. A body too heavy to lay out (about 1,500 paragraphs, list
+  items and table rows before any **Show more**, a paragraph over 16,000 characters or a
+  table over 40 columns), or with a table cell too long to draw whole, shows as text, with
+  nothing left out.
   **Ask Hermes** starts a new chat on the report's own profile (while its
   dashboard is still the signed-in one) with the report
-  in the composer (up to 4,000 characters); nothing is sent until you send it.
+  in the composer, in full; nothing is sent until you send it.
   The speaker reads the title and text with Read Aloud, not the links, only on a
   tap and while the report's dashboard is the signed-in one; reading carries on
   after you leave the report, as it does after leaving a chat.
@@ -1148,9 +1177,10 @@ a crown in the status strip), turn limits that pause the discussion until you
 continue it, and room
 settings for purpose, notes, and routing. Room files are uploaded through
 the host's notifier plugin and inserted above your message as an `@file:`
-line: up to 50 MB per file, or 16 MB in a linked room whose agents belong
-to other people's hosts. Receiving and answering room invites is built
-(an invites section and a join card). Still **not built**: creating and
+line. The host takes 50 MB per file, or 16 MB in a linked room whose agents
+belong to other people's hosts; the app's picker stops at 16 MB in every room.
+Receiving and answering room invites is built (an invites section and a join
+card). Still **not built**: creating and
 managing Links with friends' Conduits, sending or drafting invites from
 Android, per-room pictures, reading room pictures back, and Hermes' own
 native room-attachment route (the plugin route is used for every upload).
@@ -1278,7 +1308,7 @@ change it. Needs a Conduit plugin with the `pages` capability.
 **Choose GIF or Video** in New Bot and Edit Bot takes a GIF, an animated PNG or
 a video from the system photo picker and turns it, on the phone, into a looping
 square animated PNG, which Hermes stores and syncs like any picture. It keeps
-the frames that start in the first 3 seconds, at most 36 of them and 1.5 MB,
+the frames that start in the first 6 seconds, at most 72 of them and 2 MB,
 without sound. **Save** and
 the other picture buttons wait while it is prepared, and leaving the editor
 stops the work. A still picked there is used as a photo. Animated WebP, HEIF
@@ -1365,8 +1395,11 @@ as soon as the connection is up.
 
 A cold launch shows the profile's last saved chat list, with its Pinned
 section, until Hermes sends the live one. If Hermes answers with an error, the
-saved list and pins stay on screen and the error shows. The next successful load
-replaces them, so a chat unpinned on another device leaves Pinned then.
+saved list and pins stay on screen and the error shows. Unpinning from inside a
+chat or from Chats > All removes it from the profile's Pinned section as soon as
+Hermes accepts the change. An unpin on another device takes effect when Hermes
+next lists the chat as unpinned. Older listings that omit pin flags keep known
+pins.
 
 ### Pinned chat order
 
@@ -1577,8 +1610,17 @@ status) dispatched by type. A selection can run across a message's blocks.
 It takes the words on screen, not buttons, cards, list numbers or what is
 still behind **Show more**. A quote also has its own Copy button, which copies
 the whole quote as plain text, also when a collapsed long reply shows only its
-start. Two kinds of content render in a sandboxed
-WebView instead, using only bundled assets:
+start.
+
+Something very long shows a page at a time, and **Show more** adds the next one:
+code by 800 lines or 32,000 characters, a table by 100 rows (fewer from 11 columns
+on, at least 40). A thought and what a tool was given or answered start with 200
+lines and go on like code. Copy on a code block also takes what is still behind
+its **Show more**. Only a table cell over 8,000 characters is cut, with an
+ellipsis; the message's own Copy has it whole.
+
+Two kinds of content render in a sandboxed WebView instead, using only bundled
+assets:
 
 - **Math and diagrams.** KaTeX 0.19.1 draws `$…$`, `$$…$$`, `\(…\)`, and
   `\[…\]`; Mermaid 12.4.0 draws diagrams. Both run in the shared
@@ -1665,7 +1707,8 @@ chat uses the same choice):
   away before letting go to cancel, and press while Hermes is speaking to
   stop the reply. Hands-free, a pause sends your turn: **Pause before
   sending** (Standard, Longer or Longest) sets how long you can stop to
-  think first, in calls from Hermes too. Classic voice turns mark their
+  think first, in calls from Hermes too (the digital assistant has its own
+  choice). Classic voice turns mark their
   prompt as a voice turn (`voice_turn: true`), so a Hermes host can apply
   its voice reply guidance and routing. In every mode, notifier plugin
   0.338.0 or newer tells the bot the message was spoken on Android (and that
@@ -1683,6 +1726,14 @@ chat uses the same choice):
   replaying anything already heard. Quiet sockets use 10-second WebSocket
   pings and a 20-second post-finish idle window (60 seconds after audio
   starts on Hermes).
+  Classic calls you start in Conduit use the loudspeaker unless a wired,
+  USB, Bluetooth or hearing-aid output is connected. Plugging in or
+  disconnecting a headset updates the route during the call. On phones,
+  **Speaker** opposite Close switches between speaker and earpiece when
+  both are available, also while a connected accessory isn't offered for
+  calls. The choice lasts for this call. The volume keys adjust call
+  volume even between replies. Android handles routing for calls you
+  answer from Hermes.
 - **Gemini Live, Qwen Live, Grok Live.** Real-time voice conversations
   that hand work to Hermes. All three run over one Gemini-shaped live
   session with a per-provider adapter, using short-lived tokens your
@@ -1713,8 +1764,11 @@ chat uses the same choice):
   call left alone in the background ends after five minutes of silence. That
   doesn't apply to one Hermes placed that you answered as a phone call,
   because Android shows it; its time limit on the API key still does. A lost
-  connection is replaced by a new session that gets the recent conversation. The
-  call plays through a headset when one is connected, else the loudspeaker; one
+  connection is replaced by a new session that gets the recent conversation, as
+  much of it as your host passes on. A request brings along what was said since
+  the last one, and a reply is told from its first 24,000 characters; both stop
+  at that length. The call
+  plays through a headset when one is connected, else the loudspeaker; one
   answered as a phone call plays where Android's call does, **Start on the speaker**
   included.
 - **Local Live (Hermes-turns only).** Your own speech-to-speech server
@@ -1748,7 +1802,13 @@ The voice sheet's orb (`LiquidOrb`) shows the conversation state: calm at
 rest, cool blue while listening, connecting, or thinking, and fast bright
 gold while speaking, honoring reduced-motion settings. Under it, Classic says
 what the bot is doing by name ("Luna is thinking"), or calls it Hermes if it
-has no name.
+has no name. It says "Starting microphone…" until the phone is ready to hear
+you, then "Listening".
+
+In Classic, a soft rim in your accent color lights around the orb while the
+microphone hears a voice, and fades when you stop. If it hears none for 6
+seconds, the screen says so. An open microphone that picks up nothing no
+longer looks the same as one that hears you.
 
 ### Let Hermes change settings
 
@@ -1763,7 +1823,7 @@ Voice > Hermes and your settings** has three choices, for this phone:
   apply right away with an Undo for 10 seconds; the others still ask.
 
 Hermes can change the voice mode, answer length, Read replies aloud,
-Continuous Conversation, Push to talk and Pause before sending. A new voice
+Continuous Conversation, Push to talk and Classic's Pause before sending. A new voice
 mode or answer length applies from the next call. It never sees keys, the wake phrase, call
 permissions or anything else that isn't in that list, and it can't change
 this choice. If you changed a setting after Hermes read it, your value stays.
@@ -1816,14 +1876,20 @@ releases that hold.
   when you pause, and push upward into a fading Conduit text-message conversation (accent
   user bubbles and full-width markdown replies) as Hermes responds and reads its
   reply aloud via `ReplySpeaker` (using your Voice settings output and speed).
+  As in Classic, it starts reading while the reply is still being written, so it
+  also reads what Hermes says between steps, and words Hermes rewrites
+  afterwards are not read again.
   The microphone auto-mutes while Hermes speaks and auto-unmutes when Hermes
-  finishes (tapping the mic button toggles manual mute).
+  finishes (tapping the mic button toggles manual mute). **Pause before
+  sending** (Standard, Longer or Longest) under **Digital assistant** settings
+  sets how long you can stop to think before your words are sent.
   The overlay says what the bot is doing by name ("Luna is thinking"), or calls
   it Hermes if it has no name.
   Dictation releases the microphone as soon as the assistant leaves the screen. Swipe up on the overlay (or tap the **Swipe up to open in Conduit** hint) to
   open the conversation in Conduit (a reply being read aloud carries on, playing
   or paused, in Conduit's Read Aloud player bar with
-  pause, resume, speed, and stop controls), or tap **Live** to open a live voice call in
+  pause, resume, speed, and stop controls; of a reply still being written, only
+  the part written by then is read), or tap **Live** to open a live voice call in
   that conversation inside Conduit (preserving all six voice modes: `Classic`,
   `GeminiLive`, `QwenLive`, `GptLive`, `GrokLive`, `LocalLive`). Keyboard view uses the
   same unbounded gradient and conversation stream with an inline working orb and
@@ -1839,7 +1905,10 @@ releases that hold.
   interrupts a reply: a small pause control sits above the text box, and going
   back to voice leaves the mic off while a reply is playing or paused. The reply
   ends when you send something new, by voice or text, or close the assistant;
-  answering a confirmation card does not end it.
+  answering a confirmation card does not end it. Said over a reply still being
+  written, new words are sent once Hermes has finished writing it. If Hermes needs an approval
+  halfway, the microphone opens once the words before it are read, and the rest
+  is read after your answer. **Stop** ends both the reply and its voice.
 - **Leaving the assistant.** Press Home, switch apps, tap **Minimize** or turn
   the screen off, and the reply keeps playing, also when it is still on its
   way; a paused one stays paused. With the bubble below on, tapping outside the
@@ -1857,7 +1926,7 @@ releases that hold.
   With it on and Android's **Display over other apps** allowed, leaving a chat
   that has something in it leaves a small bubble with the bot's picture on top
   of other apps, also when no reply is playing. The **Minimize to bubble**
-  button, or a tap outside the assistant, shrinks it into the bubble. Tap the bubble or use the assistant button to
+  button, or a tap outside the assistant, shrinks it into the bubble. Hold the bubble or use the assistant button to
   come back to the same chat, also after swiping up into Conduit while that reply is still
   playing or paused; with **Voice** as the starting mode it listens
   straight away unless a reply is playing or paused. Its ring shows when
@@ -1867,6 +1936,20 @@ releases that hold.
   slightly when nothing is happening, stays still with Battery Saver or
   animations off, and hides while the phone is locked and on screens that
   don't allow bubbles. Without the permission, replies carry on as above.
+- **Tap the bubble to talk.** One tap listens for one turn, sends it to the same
+  chat and reads the answer aloud, while the assistant stays small. The ring
+  turns thick and blue with a microphone beside it from the moment of the tap,
+  at full strength once the microphone is ready, and swells with your voice.
+  Tap again to stop. A tap while a reply is playing pauses it to listen; after
+  stopping or silence it stays paused, for the media controls or the assistant
+  to resume. The microphone never comes back on by itself, and an answer that
+  arrives while you talk waits, paused. Said while Hermes is still answering,
+  new words are sent once it has finished, and only their answer is read. A tap
+  opens the assistant instead when Hermes needs an approval or an answer, when a
+  change to your phone waits for your OK, or when the microphone can't be used
+  out of sight. Locking the phone, turning the
+  screen off, opening the assistant or closing the bubble stops listening.
+  Android may show a small **Listening** notification while the microphone is on.
 - **One voice at a time.** A spoken reply, from the assistant or Read Aloud,
   pauses other apps' music and gives it back. After a phone call or navigation
   prompt, the reply resumes even if you moved between the assistant and Read
@@ -1890,7 +1973,7 @@ releases that hold.
   OTP/payment autofill fields, and hidden views are skipped in **extracted
   screen text** when apps mark their input type or autofill hints;
   **screenshots are not redacted** and may contain anything visible on screen.
-  Only `http`/`https` URLs are kept, and screen text is capped at 8,000
+  Only `http`/`https` URLs are kept, and screen text is capped at 100,000
   characters. Submitted screen text and screenshots go to your Hermes server
   with your prompt, and your server may pass them on to its configured model
   providers under their policies (submitted screen text also becomes part of
@@ -1971,12 +2054,17 @@ failure when connected) or Hermes speech-to-text (streams live partials
 over `/api/audio/transcribe-stream` when the host supports it, falls back
 to uploading a 16 kHz WAV clip to `/api/audio/transcribe`, and uses RMS
 speech detection with a 10 s pause window and a 300 ms manual-stop tail).
+A dictation on the phone's recognizer stops after an hour, a recording for
+Hermes after 30 minutes; one longer than ten minutes is uploaded in parts, cut
+in a pause, because Hermes takes at most 25 MB at a time. **Custom words** holds
+up to 500 words or names of 100 characters.
 In hands-free assistant and Classic voice turns, Android (`VoiceTurn`) uses
 single-utterance low-latency endpointing (1.2 s silence, 1.5 s minimum length,
 no segmented hold, plus a client-side silence/end-of-speech settle guard so
-stalling on-device services finalize promptly), while Hermes uses a 2.2 s
-trailing-silence cutoff. In Classic turns, **Settings > Voice > Classic >
-Pause before sending** replaces those timings with 3.5 s (Longer) or 5 s
+stalling on-device services finalize promptly), while Hermes waits for 1.25 s of
+silence. **Pause before sending**, under Settings > Voice > **Classic** for
+Classic turns and under **Digital assistant** for the assistant, each with its
+own choice, replaces those timings with 3.5 s (Longer) or 5 s
 (Longest) on both engines; if Android's recognizer stops before that, the
 words so far are kept and it starts again (what is said in that gap of a
 fraction of a second can be lost). Push-to-talk keeps a 300 ms release tail
