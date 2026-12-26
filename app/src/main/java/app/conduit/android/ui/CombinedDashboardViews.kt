@@ -173,7 +173,6 @@ fun CombinedPulseScreen(
     showBackButton: Boolean = true,
     initialShowSettings: Boolean = false,
     initialCardId: Int? = null,
-    onSeen: () -> Unit = {},
     onOpenPhoneSettings: () -> Unit = {},
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -203,7 +202,7 @@ fun CombinedPulseScreen(
             showBackButton = showBackButton,
             initialShowSettings = initialShowSettings && far == null,
             initialCardId = initialCardId.takeIf { far == null },
-            onSeen = { if (far == null) onSeen() },
+            onSeen = { if (far == null) PulseReads.mark() },
             onOpenPhoneSettings = onOpenPhoneSettings,
             chips = chips,
         )

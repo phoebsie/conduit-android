@@ -819,8 +819,9 @@ fun PulseScreen(
                                 modifier = Modifier.fillMaxSize(),
                                 maxWidth = ConduitReadableWidth.CHAT_BASE,
                             ) {
+                                var revealed by remember { mutableStateOf(false) }
                                 val briefIndex = visibleBriefs.indexOfFirst { brief ->
-                                    initialCardId != null && brief.items.any { it.id == initialCardId }
+                                    initialCardId != null && (brief.card.id == initialCardId || brief.items.any { it.id == initialCardId })
                                 }
                                 val cardIndex = visibleOpen.indexOfFirst { it.id == initialCardId }
                                 val headers = listOf(current.trouble != null, current.quietNow != null, filters.isNotEmpty()).count { it }
@@ -881,6 +882,8 @@ fun PulseScreen(
                                         PulseBriefSectionCard(
                                             brief = brief,
                                             initialCardId = initialCardId,
+                                            revealed = revealed,
+                                            onRevealed = { revealed = true },
                                             folded = folded,
                                             actions = actions,
                                             onToggleFold = {
@@ -1312,6 +1315,9 @@ private fun PulseFilterPill(
 private fun PulseBriefSectionCard(
     brief: PulseLayout.Brief,
     initialCardId: Int?,
+    /** [initialCardId] has been scrolled to, which happens once. */
+    revealed: Boolean,
+    onRevealed: () -> Unit,
     folded: Boolean,
     actions: PulseCardActions,
     onToggleFold: () -> Unit,
@@ -1406,7 +1412,12 @@ private fun PulseBriefSectionCard(
                         if (child.id == initialCardId) {
                             val target = remember { BringIntoViewRequester() }
                             Box(Modifier.bringIntoViewRequester(target)) { PulseCardItem(child, actions) }
-                            LaunchedEffect(target) { target.bringIntoView() }
+                            LaunchedEffect(target) {
+                                if (!revealed) {
+                                    target.bringIntoView()
+                                    onRevealed()
+                                }
+                            }
                         } else {
                             PulseCardItem(child, actions)
                         }

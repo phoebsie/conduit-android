@@ -179,8 +179,9 @@ class SessionsViewModel(
     internal fun placesFor(dashboard: String, profile: String): PlacesState {
         val scope = dashboard to profile
         if (placesScope != scope) {
+            val sameDashboard = placesScope?.first == dashboard
             placesScope = scope
-            places = PlacesState()
+            places = PlacesState().also { if (sameDashboard) it.keepCount(places) }
         }
         return places
     }
@@ -410,9 +411,9 @@ class SessionsViewModel(
         // Pulse's home chat (iOS `rememberPulseHome`): gateway-wide, read once per connection / refresh.
         if (includePulse) launch {
             val previews = placesFor(activeDashboardId() ?: dashboardKey(), profile)
-            val reads = previews.pulseReads
+            val asked = PulseReads.count
             val page = answerOrNull { connection.pulseApi()?.feed(proposals = false, looks = false) } ?: return@launch
-            if (previews.cards == null && previews.pulseReads == reads) previews.unseen = page.unseen
+            if (previews.cards == null) previews.count(page.unseen, asked)
             pulseHomeChatId = page.homeChatId
             pulseHomeProfile = page.profile
             pulseHomeLoaded = true

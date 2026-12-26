@@ -697,11 +697,17 @@ class SessionsViewModelTest {
             advanceUntilIdle()
             assertNotNull(server.takeRequest(3, TimeUnit.SECONDS))
             val places = vm.placesFor(dashboard, "default")
-            places.pulseSeen()
+            PulseReads.mark() // Read in any of the ways Pulse opens.
             answer(2) { vm.state.value.sessions.size == 1 } // Its home chat has left the list.
             assertEquals(0, places.unseen)
             vm.refresh()
             answer(3) { places.unseen == 3 }
+            // Pulse is the dashboard's, so another profile has the same count and another dashboard hasn't.
+            assertEquals(3, vm.placesFor(dashboard, "other").unseen)
+            PulseReads.mark()
+            assertEquals(0, vm.placesFor(dashboard, "default").unseen)
+            vm.placesFor(dashboard, "default").count(4, PulseReads.count)
+            assertEquals(0, vm.placesFor("elsewhere", "default").unseen)
         }
     }
 

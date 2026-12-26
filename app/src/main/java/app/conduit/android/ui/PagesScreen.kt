@@ -94,17 +94,21 @@ val LocalPages = compositionLocalOf<PagesApi?> { null }
 /** The stores a chat's page lists under All Live Pages; null leaves that out. */
 internal val LocalPageStores = compositionLocalOf<(suspend () -> List<PageStore>)?> { null }
 
-/** [profile]'s pages, then every other profile's under its bot's name: a bot publishes into its own. */
-internal suspend fun ConduitConnection.pageStores(profile: String): List<PageStore> {
+/**
+ * [profile]'s pages, then every other profile's under its bot's name: a bot publishes into its own.
+ * While the bots can't be read, the [known] stores stand in for theirs.
+ */
+internal suspend fun ConduitConnection.pageStores(profile: String, known: List<PageStore> = emptyList()): List<PageStore> {
+    val own = pagesApi(profile)?.let { PageStore(it, profile) }
     val bots = try {
         botRoster()?.bots.orEmpty()
     } catch (_: Throwable) {
         // A roster that doesn't answer in time also ends in a CancellationException.
         currentCoroutineContext().ensureActive()
-        emptyList()
+        return (listOfNotNull(own) + known).distinctBy { it.profile }
     }
-    val others = bots.filterNot { it.name.equals(profile, ignoreCase = true) }.map { it.name to it.displayLabel }
-    return (listOf(profile to null) + others).mapNotNull { (name, label) -> pagesApi(name)?.let { PageStore(it, name, label) } }
+    return listOfNotNull(own) + bots.filterNot { it.name.equals(profile, ignoreCase = true) }
+        .mapNotNull { bot -> pagesApi(bot.name)?.let { PageStore(it, bot.name, bot.displayLabel) } }
 }
 
 private fun isGone(error: Throwable) = (error as? DashboardHttpException)?.status == 404

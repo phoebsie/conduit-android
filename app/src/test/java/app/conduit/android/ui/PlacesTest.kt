@@ -34,6 +34,7 @@ class PlacesTest {
             PulseCard(6, createdAt = 16),
         )
         assertEquals(listOf(6, 2), previewCards(cards).map { it.id })
+        assertEquals("A brief that brought no cards is its own summary", listOf(1), previewCards(cards.take(1)).map { it.id })
     }
 
     @Test fun picturesThenFilesAndOnlyTheTwoMostRecentReports() {

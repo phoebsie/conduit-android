@@ -1422,7 +1422,6 @@ fun SessionsScreen(
                                 V2Tab.PULSE -> {
                                     CombinedPulseScreen(
                                         initialCardId = opening?.cardId,
-                                        onSeen = places::pulseSeen,
                                         group = group,
                                         connection = connection,
                                         onBack = ::leavePage,

@@ -72,7 +72,8 @@ import kotlinx.coroutines.launch
 
 internal fun previewCards(cards: List<PulseCard>): List<PulseCard> {
     val layout = PulseLayout.of(cards)
-    return (layout.open.filterNot { it.isHeld } + layout.briefs.flatMap { it.items }.filterNot { it.isCleared })
+    return (layout.open.filterNot { it.isHeld } +
+        layout.briefs.flatMap { if (it.isSummary) listOf(it.card) else it.items }.filterNot { it.isCleared })
         .sortedByDescending { it.createdAt }.take(2)
 }
 
@@ -131,30 +132,37 @@ internal data class PlaceOpening(
     val page: ListedPage? = null,
 )
 
+/** How often Pulse was read, wherever it was opened. A read makes every count asked for before it old. */
+internal object PulseReads {
+    var count by mutableIntStateOf(0)
+        private set
+
+    fun mark() { count++ }
+}
+
 /** Lives above pushed pages, but never beyond a dashboard or profile change. */
 internal class PlacesState {
     var opening by mutableStateOf<PlaceOpening?>(null)
     var cards by mutableStateOf<List<PulseCard>?>(null)
-    var unseen by mutableIntStateOf(0)
+    /** The new cards, and the [PulseReads.count] when Hermes was asked for them. */
+    private var counted by mutableStateOf(0 to 0)
+    val unseen: Int get() = counted.first.takeIf { counted.second == PulseReads.count } ?: 0
     var artifacts by mutableStateOf<List<ArtifactItem>?>(null)
     var pages by mutableStateOf<List<ListedPage>?>(null)
 
-    /** Goes up when Pulse is read, so a count asked for before that can't bring the dot back. */
-    var pulseReads = 0
-        private set
-
     fun close() { opening = null }
 
-    fun pulseSeen() {
-        unseen = 0
-        pulseReads++
-    }
+    fun count(unseen: Int, asked: Int) { counted = unseen to asked }
+
+    /** Pulse is one feed for the whole dashboard, so its count outlives a profile change. */
+    fun keepCount(from: PlacesState) { counted = from.counted }
 
     suspend fun readPulse(read: suspend () -> PulseFeedPage) {
+        val asked = PulseReads.count
         val feed = read()
         currentCoroutineContext().ensureActive()
         cards = previewCards(feed.cards)
-        unseen = feed.unseen
+        count(feed.unseen, asked)
     }
 
     suspend fun reload(
@@ -178,7 +186,10 @@ internal class PlacesState {
             read(PULSE) { connection.pulseApi()?.let { readPulse { it.feed() } } }
             read(INBOX) { inbox?.refresh() }
             read(INBOX) { feeds?.refresh() }
-            read(PAGES) { pages = connection.pageStores(profile).listPages(pages.orEmpty()).take(3) }
+            read(PAGES) {
+                val shown = pages.orEmpty()
+                pages = connection.pageStores(profile, known = shown.map { it.store }).listPages(shown).take(3)
+            }
             read(ARTIFACTS) {
                 val api = connection.artifactsApi() ?: return@read
                 val images = previewArtifacts(api.page(profile, filter = ArtifactFilter.Images, showMissing = false).items)

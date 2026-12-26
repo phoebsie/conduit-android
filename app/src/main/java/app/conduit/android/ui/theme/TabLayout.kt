@@ -74,7 +74,8 @@ data class V2TabLayout(val order: List<V2Tab>, val hidden: Set<V2Tab>) {
             // Older layouts never give up a slot or change which tab opens first.
             if (V2Tab.PLACES !in order) {
                 val settings = order.indexOf(V2Tab.SETTINGS)
-                val beforeSettings = order.take(settings).any { it !in hidden }
+                // The Inbox doesn't count: not every dashboard has one.
+                val beforeSettings = order.take(settings).any { it !in hidden && it != V2Tab.INBOX }
                 order.add(if (beforeSettings) settings else order.size, V2Tab.PLACES)
                 if (order.size - hidden.size > V2Tab.MAX_SHOWN) hidden += V2Tab.PLACES
             }

@@ -24,6 +24,8 @@ class TabLayoutTest {
         assertEquals(listOf(SETTINGS, INBOX, TASKS, BOTS, CHATS), five.shown)
         assertEquals(SETTINGS, five.first())
         assertTrue(five.hidden.any { it.token == "places" })
+        // Without an Inbox, Settings opened first, and it still does.
+        assertEquals(SETTINGS, V2TabLayout.parse("inbox,settings,chats,-bots,-tasks,-pulse,-artifacts").first(setOf(INBOX)))
     }
 
     private val inboxThird = (1..4).fold(V2TabLayout.standard.withShown(PLACES, false).withShown(INBOX, true)) { layout, _ ->
