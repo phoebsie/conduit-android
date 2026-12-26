@@ -332,6 +332,10 @@ class ConduitApp : Application() {
     /** Disk + memory cache of circular bot avatars for notifications. */
     lateinit var notificationAvatarCache: NotificationAvatarCache
         private set
+
+    /** [profile]'s picture as notifications draw it, or null while there is none. */
+    fun notificationPicture(profile: String): android.graphics.Bitmap? = notificationAvatarCache.get(profile, currentDashboardScope())
+
     private val avatarFillLock = Any()
     private var notificationAvatarFill: Job? = null
     private var rosterScope: String? = null
@@ -482,6 +486,13 @@ class ConduitApp : Application() {
     lateinit var readAloud: app.conduit.android.voice.ReadAloudController
         private set
 
+    /** Whichever reply is being spoken, behind the media controls. */
+    lateinit var replies: app.conduit.android.voice.ReplyPlayback
+        private set
+
+    /** With App Lock on, no reply plays on behind it, whoever is reading it. */
+    fun endReplies() { AssistantActivity.endMinimised(); stopReadAloudOnMain() }
+
     private fun stopReadAloudOnMain() {
         if (!::readAloud.isInitialized) return
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
@@ -630,7 +641,10 @@ class ConduitApp : Application() {
         readAloud.microphoneIsHeld = { wake.microphoneHeld || VoiceLaunch.active }
         readAloud.pauseWake = wake::pauseForReadAloud
         readAloud.resumeWake = wake::resumeFromReadAloud
-        InlineAudio.stopReading = readAloud::stop
+        replies = app.conduit.android.voice.ReplyPlayback(this)
+        readAloud.replies = replies
+        VoiceLaunch.onCall = AssistantActivity::endMinimised
+        InlineAudio.stopReading = { readAloud.stop(); replies.stopSpeaking() }
         InlineAudio.pauseWake = wake::pauseForReadAloud
         InlineAudio.resumeWake = wake::resumeFromReadAloud
         InlineAudio.microphoneHeld = readAloud.microphoneIsHeld
@@ -1105,6 +1119,7 @@ class ConduitApp : Application() {
             listProfiles = { connection.profilesForBackground() },
         )
         connection.onSignedOut = {
+            AssistantActivity.endMinimised()
             lastKnownBotProfiles = emptyList()
             lastPluginCapabilities = null
             botWorkStore.switchDashboard()
@@ -1150,6 +1165,7 @@ class ConduitApp : Application() {
             }
         }
         connection.onDashboardChanged = {
+            AssistantActivity.endMinimised()
             lastKnownBotProfiles = emptyList()
             lastPluginCapabilities = null
             botWorkStore.switchDashboard()
@@ -1178,6 +1194,7 @@ class ConduitApp : Application() {
             phoneSyncController.onDashboardChanged()
         }
         connection.onProfileChanged = { profile ->
+            AssistantActivity.endMinimised()
             hermesInboxStore.onProfileChanged(profile)
             agentSettings.sync()
             feedsStore.onSourcesChanged()
@@ -1233,6 +1250,7 @@ class ConduitApp : Application() {
         appScope.launch { connection.lastError.drop(1).collect { syncOutboxSchedule() } }
         appScope.launch {
             appLock.locked.drop(1).collect { locked ->
+                if (locked) endReplies()
                 app.conduit.android.launch.AgentWidgetProvider.refreshAll(this@ConduitApp)
                 syncOutboxSchedule()
                 syncHealthSchedule()
