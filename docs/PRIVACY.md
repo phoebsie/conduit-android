@@ -68,7 +68,7 @@ The default, **Automatic**, uses FCM only when Firebase is present on the phone 
 
 - **Internet / network state:** to reach your server.
 - **Microphone:** only when you use dictation, voice conversation, or the default assistant's voice overlay.
-- **Audio settings (`MODIFY_AUDIO_SETTINGS`):** granted at install; used only during a GPT-Live call, to play it through the loudspeaker or a headset instead of the earpiece.
+- **Audio settings (`MODIFY_AUDIO_SETTINGS`):** granted at install; used only during a Classic or GPT-Live call, to play it through the loudspeaker or a headset instead of the earpiece, or through the earpiece if you choose that in Classic.
 - **Default digital assistant (`BIND_VOICE_INTERACTION`):** declared on Conduit's assistant services so Android's digital-assistant role can bind them; selected only when you choose Conduit as the Digital assistant app. This is not a device permission the user grants and does not grant Conduit access to your screen or microphone by itself. On the lock screen the overlay appears only if you turn on **Allow on lock screen** and App Lock is off; otherwise Keyguard is dismissed first.
 - **Notifications:** to show alerts if you enable them.
 - **Background service (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_REMOTE_MESSAGING`):** declared for all installs; used only for Direct Connection when you enable it, so the app can keep its direct connection to your Hermes server alive in the background (with a persistent notification) and show replies and calls promptly, without a relay or Google services.
